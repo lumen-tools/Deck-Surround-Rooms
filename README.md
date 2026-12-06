@@ -43,7 +43,7 @@ Open the Quick Access Menu (**…** button) and select DeckSurroundRooms.
 | **Room** | The room preset, or a dry preset without room (see [Room presets](#room-presets)). |
 | **Channels** | Live activity of the 8 input channels. |
 | **Headphone EQ** | Search AutoEq for your headphones, or import a profile file. Saved headphones can be switched with one tap. |
-| **Mixer** | Level of each speaker (0–150 %), and a **Master** slider that moves all of them together. The mixer changes only the apps' audio, not Steam's interface sounds. With **Per-game profile** on, the running game gets its own settings and only the game is changed. Levels above 100 % are held below clipping by the limiter. |
+| **Mixer** | Level of each speaker (0–150 %), and a **Master** slider that moves all of them together. The mixer changes only the apps' audio, not Steam's interface sounds. With **Per-game profile** on, the running game gets its own settings and only the game is changed. **Remove all game profiles** deletes every per-game profile at once, so all games use the global settings again. Levels above 100 % are held below clipping by the limiter. |
 | **Settings** (gear icon) | Sound test, full reset and links. |
 
 Most games only output 7.1 when they detect a surround device. If **Channels** only shows activity on the front left and right channels, choose 7.1 or surround in the game's audio settings.

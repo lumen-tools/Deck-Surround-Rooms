@@ -1,5 +1,6 @@
 import {
   ButtonItem,
+  ConfirmModal,
   DialogButton,
   Dropdown,
   Field,
@@ -10,6 +11,7 @@ import {
   SliderField,
   Spinner,
   ToggleField,
+  showModal,
 } from '@decky/ui'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MdSettings } from 'react-icons/md'
@@ -19,8 +21,10 @@ import {
   defaultMixerProfile,
   defaultMixerVolumes,
   getCurrentMixerProfile,
+  getGameProfileCount,
   getMixerChannels,
   getPluginConfig,
+  removeAllGameProfiles,
   setMixerProfileInBackend,
   setPluginConfig,
 } from '../../constants'
@@ -143,6 +147,24 @@ const AudioControlsView: React.FC<AudioControlsViewProps> = ({ onChangePage }) =
     await updateMixerProfile()
     // Apply the (possibly different) profile right away instead of waiting for the background poll.
     await setMixerProfileInBackend(await getCurrentMixerProfile())
+  }
+
+  const gameProfileCount = currentConfig ? getGameProfileCount(currentConfig) : 0
+
+  const confirmRemoveAllGameProfiles = () => {
+    showModal(
+      <ConfirmModal
+        strTitle="Remove all game profiles?"
+        strDescription={`${gameProfileCount} ${gameProfileCount === 1 ? 'game has its' : 'games have their'} own mixer settings. After removing them, every game uses the global settings.`}
+        strOKButtonText="Remove"
+        onOK={async () => {
+          removeAllGameProfiles()
+          await updateMixerProfile()
+          await setMixerProfileInBackend(await getCurrentMixerProfile())
+        }}
+      />,
+      window,
+    )
   }
 
   const updateChannelVolume = useCallback(
@@ -309,6 +331,13 @@ const AudioControlsView: React.FC<AudioControlsViewProps> = ({ onChangePage }) =
               checked={usePerAppProfiles}
               onChange={(enabled) => togglePerAppProfiles(enabled)}
             />
+          </PanelSectionRow>
+        )}
+        {gameProfileCount > 0 && (
+          <PanelSectionRow>
+            <ButtonItem layout="below" onClick={confirmRemoveAllGameProfiles}>
+              Remove all game profiles ({gameProfileCount})
+            </ButtonItem>
           </PanelSectionRow>
         )}
         <PanelSectionRow>

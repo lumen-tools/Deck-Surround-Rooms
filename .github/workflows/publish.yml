@@ -32,6 +32,12 @@ jobs:
           plugin_version=$(node -p "require('./package.json').version")
           echo "plugin_name=${plugin_name:?}" >> $GITHUB_OUTPUT
           echo "plugin_version=${plugin_version:?}" >> $GITHUB_OUTPUT
+          # Release text: release-notes/<version>.md if it exists.
+          if [ -f "release-notes/${plugin_version}.md" ]; then
+            cp "release-notes/${plugin_version}.md" release-body.md
+          else
+            echo "Versioned release" > release-body.md
+          fi
 
       # --
       - name: Check Version Tag Already Exists
@@ -97,7 +103,7 @@ jobs:
         if: steps.check_version_tag_exists.outputs.exists == 'false'
         with:
           name: "Version ${{ steps.prepare.outputs.plugin_version }}"
-          body: "Versioned release"
+          bodyFile: release-body.md
           token: ${{ secrets.GITHUB_TOKEN }}
           artifacts: "./out/*.zip"
           generateReleaseNotes: true
