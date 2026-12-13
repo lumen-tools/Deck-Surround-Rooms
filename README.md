@@ -1,6 +1,6 @@
 # DeckSurroundRooms
 
-**Virtual 7.1 surround for headphones on the Steam Deck, with real room simulation and headphone correction.**
+**Virtual 7.1 surround for headphones on SteamOS devices (Steam Deck, Legion Go S, Steam Machine …), with real room simulation and headphone correction.**
 
 DeckSurroundRooms is a [Decky](https://github.com/SteamDeckHomebrew/decky-loader) plugin. It adds a virtual 7.1 audio device that games and apps play into, and renders it binaurally for your headphones, as if you were sitting in front of a real speaker setup in a studio or listening room.
 
@@ -38,11 +38,11 @@ Open the Quick Access Menu (**…** button) and select DeckSurroundRooms.
 
 | Control | What it does |
 | --- | --- |
-| **Virtual Surround** | Turns surround on or off for everything. It is only available while headphones or another external output are connected. Switching in the middle of a game can mute its audio until the game is restarted. |
-| **Output** | The device the processed sound is played on. |
+| **Output** | The output the sound is played on: every connected port (built-in speakers, headphone jack, USB, Bluetooth, HDMI/DisplayPort). Headphones that are connected are chosen automatically. |
+| **Virtual Surround** | Turns surround on or off for the chosen output. Remembered per port: on by default for headphones (jack, USB, Bluetooth), off for the built-in speakers and HDMI/DisplayPort (TV, monitor, AV receiver), and every port can be switched either way. Switching in the middle of a game can mute its audio until the game is restarted, so set it before you start the game. |
 | **Room** | The room preset, or a dry preset without room (see [Room presets](#room-presets)). |
 | **Channels** | Live activity of the 8 input channels. |
-| **Headphone EQ** | Search AutoEq for your headphones, or import a profile file. Saved headphones can be switched with one tap. |
+| **Headphone EQ** | Search AutoEq for your headphones, or import a profile file. Saved headphones can be switched with one tap. On or off is remembered per port and off by default, so an EQ for your headphones never reaches the TV. |
 | **Mixer** | Level of each speaker (0–150 %), and a **Master** slider that moves all of them together. The mixer changes only the apps' audio, not Steam's interface sounds. With **Per-game profile** on, the running game gets its own settings and only the game is changed. **Remove all game profiles** deletes every per-game profile at once, so all games use the global settings again. Levels above 100 % are held below clipping by the limiter. |
 | **Settings** (gear icon) | Sound test, full reset and links. |
 

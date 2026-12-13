@@ -49,7 +49,7 @@ const AudioControlsView: React.FC<AudioControlsViewProps> = ({ onChangePage }) =
   const [hrirFiles, setHrirFiles] = useState<HrirFile[]>([])
   const [isApplyingHrir, setIsApplyingHrir] = useState<boolean>(false)
   const [isSwitching, setIsSwitching] = useState<boolean>(false)
-  // False while only the internal speakers are available (no headphones etc. connected).
+  // False only while there is no output at all. Every output can use surround (per port, 2.4.0).
   const [outputAvailable, setOutputAvailable] = useState<boolean>(true)
   const isSwitchingRef = useRef<boolean>(false)
   // The view stays mounted (alwaysRender), so it has to notice when another game starts or the game ends.
@@ -281,6 +281,8 @@ const AudioControlsView: React.FC<AudioControlsViewProps> = ({ onChangePage }) =
       </div>
 
       <PanelSection>
+        {/* The output first: the switches below always apply to its port, remembered per port. */}
+        <OutputSelect />
         <PanelSectionRow>
           <ToggleField
             label={
@@ -301,7 +303,6 @@ const AudioControlsView: React.FC<AudioControlsViewProps> = ({ onChangePage }) =
             onChange={(enabled) => toggleSurround(enabled)}
           />
         </PanelSectionRow>
-        <OutputSelect />
         <PanelSectionRow>
           <Field label="Room" childrenLayout="below" childrenContainerWidth="max" bottomSeparator="none">
             <Dropdown

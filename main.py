@@ -1124,22 +1124,99 @@ class Plugin:
 
     INTERNAL_STREAM_BINARIES = {"pw-cli", "speaker-test"}
 
+    # ---- Per port (2.4.0) ---------------------------------------------------------------------
+    # Surround and the headphone EQ are remembered per output port. A port: an output device and its
+    # active port, so the built-in speakers and the headphone jack of one sound card are two ports.
+    # Defaults: surround on for headphones (jack, USB, Bluetooth), off for the built-in speakers and
+    # HDMI/DisplayPort (TV, monitor, AV receiver, Steam Machine); the EQ off everywhere. Every port can
+    # be switched either way at any time: nothing is greyed out.
+
     @staticmethod
-    def _surround_wanted() -> bool:
-        return bool(settings.getSetting("surround_enabled", settings.getSetting("surround_sink_default", True)))
+    def _port_of(sink: dict) -> dict | None:
+        active = sink.get("active_port")
+        return next((p for p in sink.get("ports") or [] if p.get("name") == active), None)
+
+    @staticmethod
+    def _port_key(sink: dict | None) -> str | None:
+        if not sink:
+            return None
+        active = sink.get("active_port")
+        return f"{sink.get('name')}#{active}" if active else str(sink.get("name"))
+
+    @classmethod
+    def _port_kind(cls, sink: dict) -> str:
+        """"speaker" (built-in or other loudspeakers), "display" (HDMI/DisplayPort/optical: TV, monitor,
+        AV receiver) or "headphones" (jack, USB, Bluetooth headsets, everything else). From the port type
+        PipeWire reports; from the names only where a system reports none."""
+        props = sink.get("properties") or {}
+        port_type = str((cls._port_of(sink) or {}).get("type", "")).lower()
+        if port_type == "speaker":
+            return "speaker"
+        if port_type in ("hdmi", "spdif", "tv"):
+            return "display"
+        if port_type in ("headphones", "headset", "handset", "earpiece", "handsfree", "usb", "bluetooth"):
+            return "headphones"
+        if str(props.get("device.bus", "")).lower() in ("usb", "bluetooth"):
+            return "headphones"
+        text = " ".join(str(v).lower() for v in (
+            sink.get("active_port"), sink.get("name"), sink.get("description"), props.get("device.profile.name")))
+        if "hdmi" in text or "displayport" in text or "iec958" in text:
+            return "display"
+        if "speaker" in text:
+            return "speaker"
+        return "headphones"
+
+    def _port_value(self, what: str) -> bool:
+        """"surround" or "eq" for the chosen output's port: as switched there, else its default."""
+        key = getattr(self, "_output_key", None)
+        if not key:
+            return False
+        stored = ((settings.getSetting("ports", {}) or {}).get(key) or {}).get(what)
+        if isinstance(stored, bool):
+            return stored
+        return what == "surround" and getattr(self, "_output_kind", "") == "headphones"
+
+    def _set_port_value(self, what: str, value: bool):
+        key = getattr(self, "_output_key", None)
+        if not key:
+            return
+        ports = dict(settings.getSetting("ports", {}) or {})
+        ports[key] = {**(ports.get(key) or {}), what: bool(value)}
+        settings.setSetting("ports", ports)
+
+    def _surround_wanted(self) -> bool:
+        return self._port_value("surround")
 
     def _external_connected(self) -> bool:
-        # Unknown until the first check: assume yes.
+        """Whether there is a real output to play to (any port, also the speakers). Unknown until the
+        first check: assume yes."""
         return getattr(self, "_external_output", "?") is not None
 
-    async def get_output_available(self) -> bool:
-        """False while only the internal speakers are available: surround and EQ can't be switched on then."""
-        output = await self._output_target(await self.list_sinks() or [])
+    def _select_output(self, output: dict | None):
+        """Makes `output` the device behind surround/EQ (its port decides what is on)."""
         self._external_output = output.get("name") if output else None
+        self._output_key = self._port_key(output)
+        self._output_kind = self._port_kind(output) if output else ""
+        if output and settings.getSetting("ports", None) is None:
+            # From 2.3.x (one switch for everything, only ever used on headphones): headphones in use
+            # keep the old switches; any other port starts with its default.
+            seed = {}
+            if self._output_kind == "headphones":
+                seed[self._output_key] = {
+                    "surround": bool(settings.getSetting("surround_enabled", settings.getSetting("surround_sink_default", True))),
+                    "eq": bool(settings.getSetting("eq_enabled", False)),
+                }
+            settings.setSetting("ports", seed)
+        self._write_output_target(self._external_output)
+
+    async def get_output_available(self) -> bool:
+        """Whether any real output is there (also the speakers). Nothing is greyed out because of it."""
+        output = await self._output_target(await self.list_sinks() or [])
+        self._select_output(output)
         return output is not None
 
     async def get_surround_enabled(self) -> bool:
-        """What the switch shows: on only while an external output (headphones etc.) is connected."""
+        """What the switch shows: the chosen output's port."""
         return self._surround_wanted() and self._external_connected()
 
     async def _routing_mode(self) -> str:
@@ -1149,7 +1226,7 @@ class Plugin:
           "eq"       -> "Headphone EQ" sink (headphone EQ only, surround switched off)
           "off"      -> the real output device
         """
-        # Without headphones (or another external output) everything pauses and the speakers play directly.
+        # Without any output everything pauses.
         if not self._external_connected():
             return "off"
         if self._surround_wanted():
@@ -1168,16 +1245,6 @@ class Plugin:
         return None
 
     @staticmethod
-    def _is_internal_speaker(sink: dict) -> bool:
-        """The Steam Deck's built-in speakers (never offered as output for surround/EQ)."""
-        props = sink.get("properties") or {}
-        if str(props.get("device.bus", "")).lower() in ("usb", "bluetooth"):
-            return False
-        text = " ".join(str(v).lower() for v in (
-            sink.get("active_port"), sink.get("name"), sink.get("description"), props.get("device.profile.name")))
-        return "speaker" in text
-
-    @staticmethod
     def _is_connected(sink: dict) -> bool:
         ports = sink.get("ports") or []
         if not ports:
@@ -1186,26 +1253,33 @@ class Plugin:
         port = next((p for p in ports if p.get("name") == active), None)
         return str((port or {}).get("availability", "")).lower() != "not available"
 
-    async def _external_outputs(self, sinks: list[dict]) -> list[dict]:
-        """Connected real output devices except the internal speakers, highest priority first."""
+    async def _outputs(self, sinks: list[dict]) -> list[dict]:
+        """Connected real output devices (speakers, headphones, HDMI ...), highest priority first."""
         virtual = await self._virtual_sink_names()
-        outputs = [s for s in sinks if s.get("name") not in virtual and not self._is_internal_speaker(s)
-                   and self._is_connected(s)]
+        outputs = [s for s in sinks if s.get("name") not in virtual and self._is_connected(s)]
         outputs.sort(key=lambda s: -self._parse_int((s.get("properties") or {}).get("priority.session"), 0))
         return outputs
 
     async def _output_target(self, sinks: list[dict]) -> dict | None:
-        outputs = await self._external_outputs(sinks)
+        outputs = await self._outputs(sinks)
         preferred = settings.getSetting("output_device", None)
-        return next((s for s in outputs if s.get("name") == preferred), outputs[0] if outputs else None)
+        # a port key since 2.4.0; up to 2.3.x a device name
+        return next((s for s in outputs if preferred in (self._port_key(s), s.get("name"))),
+                    outputs[0] if outputs else None)
+
+    def _output_label(self, sink: dict) -> str:
+        label = sink.get("description") or sink.get("name") or "?"
+        port = self._port_of(sink)
+        if port and len(sink.get("ports") or []) > 1 and port.get("description"):
+            label = f"{label} – {port['description']}"
+        return label
 
     async def get_outputs(self) -> dict:
         sinks = await self.list_sinks() or []
         target = await self._output_target(sinks)
         return {
-            "selected": target.get("name") if target else None,
-            "outputs": [{"name": s.get("name"), "label": s.get("description") or s.get("name")}
-                        for s in await self._external_outputs(sinks)],
+            "selected": self._port_key(target),
+            "outputs": [{"name": self._port_key(s), "label": self._output_label(s)} for s in await self._outputs(sinks)],
         }
 
     async def set_output(self, name: str) -> dict:
@@ -1267,7 +1341,7 @@ class Plugin:
     async def set_surround_enabled(self, enabled: bool) -> bool:
         """Switches surround on/off and only returns once all apps are actually on the new output."""
         decky.logger.info("Virtual surround %s", "enabled" if enabled else "disabled")
-        settings.setSetting("surround_enabled", bool(enabled))
+        self._set_port_value("surround", bool(enabled))
         self._applied_mode = None
         # Right after installing/updating the plugin the surround service is still starting; the routing
         # waits for it instead of giving up, otherwise the switch is "on" but nothing is routed yet.
@@ -1450,36 +1524,45 @@ class Plugin:
         if default_sink_id is None or default_sink_index is None:
             decky.logger.warning("Unable to determine fallback default sink; leaving default unchanged.")
 
-        # While everything is off, the output that is playing right now is the suggestion for surround/EQ:
-        # switching them on keeps exactly these headphones. The internal speakers are never taken over; then
-        # the last used headphones stay chosen (or the first connected external output if they are gone).
+        # Newly connected headphones become the output right away (their port's switches apply).
+        outputs = await self._outputs(sinks)
+        keys = {self._port_key(o): o for o in outputs}
+        known = getattr(self, "_known_ports", None)
+        if known is not None:
+            plugged = [o for k, o in keys.items() if k not in known and self._port_kind(o) == "headphones"]
+            if plugged:
+                decky.logger.info("Headphones connected: %s", self._port_key(plugged[0]))
+                settings.setSetting("output_device", self._port_key(plugged[0]))
+        self._known_ports = set(keys)
+
+        # While everything is off, the output that is playing right now is the output for surround/EQ.
         if await self._routing_mode() == "off":
             playing = await self.get_default_sink_name()
-            playing_sink = next((s for s in await self._external_outputs(sinks) if s.get("name") == playing), None)
-            if playing_sink is not None and settings.getSetting("output_device", None) != playing:
-                decky.logger.info("Output for surround/EQ follows the current output: %s", playing)
-                settings.setSetting("output_device", playing)
+            playing_sink = next((o for o in outputs if o.get("name") == playing), None)
+            if playing_sink is not None and settings.getSetting("output_device", None) != self._port_key(playing_sink):
+                decky.logger.info("Output for surround/EQ follows the current output: %s", self._port_key(playing_sink))
+                settings.setSetting("output_device", self._port_key(playing_sink))
 
-        # The real device behind surround/EQ: the output chosen in the plugin, or the first external one.
-        # Without any external output (only the speakers) everything pauses.
+        # The real device behind surround/EQ: the output chosen in the plugin, or the first one.
         output = await self._output_target(sinks)
-        self._external_output = output.get("name") if output else None
-        self._write_output_target(self._external_output)
+        self._select_output(output)
 
         virtual_names = await self._virtual_sink_names()
         current_default = await self.get_default_sink_name()
         mode = await self._routing_mode()
         applied_mode = getattr(self, "_applied_mode", None)
-        # Another output was chosen in Steam while surround/EQ was on: Steam wins, turn everything off and
-        # don't fight it (no jumping back).
+        # Another output was chosen in Steam while surround/EQ was on: Steam wins. The plugin follows it,
+        # and that output's port decides whether surround/EQ are on there.
         if (mode != "off" and applied_mode == mode and current_default
                 and current_default != getattr(self, "_applied_default", None)
                 and current_default not in virtual_names):
-            decky.logger.info("Output '%s' was chosen outside the plugin; turning surround and EQ off", current_default)
-            settings.setSetting("surround_enabled", False)
-            settings.setSetting("eq_enabled", False)
-            mode = "off"
-            self._applied_mode = "off"
+            chosen = next((o for o in outputs if o.get("name") == current_default), None)
+            decky.logger.info("Output '%s' was chosen outside the plugin; following it", current_default)
+            settings.setSetting("output_device", self._port_key(chosen) or current_default)
+            output = await self._output_target(sinks)
+            self._select_output(output)
+            mode = await self._routing_mode()
+            self._applied_mode = None
             self._applied_default = current_default
 
         eq_name = await get_headphone_eq_sink_name()
@@ -1595,6 +1678,7 @@ class Plugin:
         await self._stop_running_sound_test()
         settings.setSetting("surround_enabled", True)
         settings.setSetting("eq_enabled", False)
+        settings.setSetting("ports", {})  # every port back to its default
         settings.setSetting("eq_profiles", [])
         settings.setSetting("eq_active_profile", None)
         with contextlib.suppress(Exception):
@@ -1788,7 +1872,7 @@ class Plugin:
             active = profiles[0]["id"] if profiles else None
         active_profile = next((p for p in profiles if p["id"] == active), None)
         return {
-            "enabled": bool(settings.getSetting("eq_enabled", False)) and active is not None and self._external_connected(),
+            "enabled": self._port_value("eq") and active is not None and self._external_connected(),
             "available": self._external_connected(),
             "active": active,
             "profiles": [{"id": p["id"], "label": f"{p['name']} · {p['source']}"} for p in profiles],
@@ -1823,7 +1907,7 @@ class Plugin:
         profiles = [p for p in self._eq_profiles() if p["id"] != profile["id"]] + [profile]
         settings.setSetting("eq_profiles", profiles)
         settings.setSetting("eq_active_profile", profile["id"])
-        settings.setSetting("eq_enabled", True)
+        self._set_port_value("eq", True)
         await self._eq_changed(mode_before)
         decky.logger.info("Added headphone EQ '%s' (%s): %s filters, preamp %s dB",
                           profile["name"], profile["source"], len(profile["filters"]), profile["preamp"])
@@ -1870,7 +1954,7 @@ class Plugin:
         profiles = [p for p in self._eq_profiles() if p["id"] != profile["id"]] + [profile]
         settings.setSetting("eq_profiles", profiles)
         settings.setSetting("eq_active_profile", profile["id"])
-        settings.setSetting("eq_enabled", True)
+        self._set_port_value("eq", True)
         await self._eq_changed(mode_before)
         decky.logger.info("Imported headphone EQ '%s' from %s: %s filters (%s dropped), preamp %s dB",
                           name, path, len(parsed["filters"]), dropped, parsed["preamp"])
@@ -1890,7 +1974,7 @@ class Plugin:
 
     async def set_eq_enabled(self, enabled: bool) -> dict:
         mode_before = await self._routing_mode()
-        settings.setSetting("eq_enabled", bool(enabled))
+        self._set_port_value("eq", bool(enabled))
         await self._eq_changed(mode_before)
         return await self.get_eq_state()
 
@@ -1908,7 +1992,7 @@ class Plugin:
             await self._apply_routing()
 
     def _active_eq_profile(self) -> dict | None:
-        if not settings.getSetting("eq_enabled", False):
+        if not self._port_value("eq"):
             return None
         active = settings.getSetting("eq_active_profile", None)
         return next((p for p in self._eq_profiles() if p["id"] == active), None)

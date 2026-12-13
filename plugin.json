@@ -16,6 +16,6 @@
       "eq",
       "autoeq"
     ],
-    "description": "Virtual 7.1 surround for headphones on the Steam Deck, with real room simulation and AutoEq headphone correction."
+    "description": "Virtual 7.1 surround for headphones on SteamOS devices (Steam Deck, Legion Go S, Steam Machine …), with real room simulation and AutoEq headphone correction."
   }
 }

@@ -7,7 +7,8 @@ interface Outputs {
   outputs: { name: string; label: string }[]
 }
 
-/** Output device for surround/EQ. Only external outputs; the internal speakers are never offered. */
+/** Output for surround/EQ: every connected port (speakers, headphones, HDMI ...). Surround and EQ are
+ * remembered per port; connected headphones are chosen automatically. */
 const OutputSelect: React.FC = () => {
   const [outputs, setOutputs] = useState<Outputs | null>(null)
 
@@ -25,7 +26,7 @@ const OutputSelect: React.FC = () => {
         <Dropdown
           rgOptions={outputs.outputs.map((o) => ({ label: o.label, data: o.name }))}
           selectedOption={outputs.selected}
-          strDefaultLabel="No headphones connected"
+          strDefaultLabel="No output"
           disabled={outputs.outputs.length === 0}
           onChange={async (option) => setOutputs(await call<[string], Outputs>('set_output', option.data))}
         />
