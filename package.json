@@ -1,6 +1,6 @@
 {
   "name": "deck-surround-rooms",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "Virtual 7.1 surround for headphones on SteamOS devices, with real room simulation and AutoEq headphone correction.",
   "type": "module",
   "engines": {

@@ -1029,11 +1029,20 @@ class Plugin:
                         # Limited, so an app that can't be moved doesn't cause a check every second forever.
                         fast_retries += 1
                         interval = 1
-                try:
-                    await asyncio.wait_for(self.stop_event.wait(), timeout=interval)
-                except asyncio.TimeoutError:
-                    # Timeout occurred: continue loop.
-                    pass
+                # Between the full checks, look for newly connected headphones / another output every 2 s,
+                # so the sound goes to them right away (a full check follows as soon as something changed).
+                deadline = time.monotonic() + interval
+                while not self.stop_event.is_set():
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    try:
+                        await asyncio.wait_for(self.stop_event.wait(), timeout=min(2.0, remaining))
+                    except asyncio.TimeoutError:
+                        pass
+                    if not self.stop_event.is_set() and deadline - time.monotonic() > 0.5:
+                        with contextlib.suppress(Exception):
+                            await self._refresh_output()
             except asyncio.CancelledError:
                 decky.logger.info("Background task cancelled")
                 break
@@ -1179,7 +1188,9 @@ class Plugin:
     def _set_port_value(self, what: str, value: bool):
         key = getattr(self, "_output_key", None)
         if not key:
+            decky.logger.warning("No output selected; '%s' = %s is not remembered", what, value)
             return
+        decky.logger.info("Port %s: %s = %s", key, what, value)
         ports = dict(settings.getSetting("ports", {}) or {})
         ports[key] = {**(ports.get(key) or {}), what: bool(value)}
         settings.setSetting("ports", ports)
@@ -1209,11 +1220,56 @@ class Plugin:
             settings.setSetting("ports", seed)
         self._write_output_target(self._external_output)
 
+    async def _update_output(self, sinks: list[dict]) -> dict | None:
+        """Decides which output surround/EQ belong to and selects it. The chosen output (setting
+        "output_device") only changes when
+          - headphones are connected (they become the output),
+          - another output is chosen outside the plugin (Steam's output picker changes the default sink),
+          - or the user picks one in the plugin (set_output).
+        If the chosen output is gone, the highest priority connected one is used until it is back.
+        Must be called before the switches are read or written, so they always belong to the right port."""
+        outputs = await self._outputs(sinks)
+        keys = {self._port_key(o): o for o in outputs}
+        known = getattr(self, "_known_ports", None)
+        plugged = [o for k, o in keys.items() if known is not None and k not in known and self._port_kind(o) == "headphones"]
+        self._known_ports = set(keys)
+        if plugged:
+            decky.logger.info("Headphones connected: %s", self._port_key(plugged[0]))
+            settings.setSetting("output_device", self._port_key(plugged[0]))
+        else:
+            # The default sink changed and it wasn't the plugin: Steam (or the user) chose that output.
+            applied = getattr(self, "_applied_default", None)
+            current = await self.get_default_sink_name()
+            virtual = await self._virtual_sink_names()
+            sink_names = {s.get("name") for s in sinks}
+            virtual_ready = len(virtual) == 3 and virtual <= sink_names
+            if applied is not None and current and current != applied and current not in virtual and virtual_ready:
+                chosen = next((o for o in outputs if o.get("name") == current), None)
+                if chosen is not None:
+                    decky.logger.info("Output '%s' was chosen outside the plugin; following it", self._port_key(chosen))
+                    settings.setSetting("output_device", self._port_key(chosen))
+                    self._applied_mode = None
+                # Seen; don't take it as a new choice on every check.
+                self._applied_default = current
+        output = await self._output_target(sinks)
+        self._select_output(output)
+        return output
+
+    async def _refresh_output(self) -> dict | None:
+        async with self._state_lock:
+            before = getattr(self, "_output_key", None)
+            output = await self._update_output(await self.list_sinks() or [])
+            changed = before is not None and before != self._output_key
+        if changed:
+            # Headphones were connected (or another output chosen) between two background checks:
+            # route right away, not up to 10 s later.
+            self._applied_mode = None
+            await self.check_state()
+        return output
+
     async def get_output_available(self) -> bool:
         """Whether any real output is there (also the speakers). Nothing is greyed out because of it."""
-        output = await self._output_target(await self.list_sinks() or [])
-        self._select_output(output)
-        return output is not None
+        return await self._refresh_output() is not None
 
     async def get_surround_enabled(self) -> bool:
         """What the switch shows: the chosen output's port."""
@@ -1283,8 +1339,10 @@ class Plugin:
         }
 
     async def set_output(self, name: str) -> dict:
+        decky.logger.info("Output chosen in the plugin: %s", name)
         settings.setSetting("output_device", name)
-        await self.check_state()
+        self._applied_mode = None
+        await self._apply_routing()
         return await self.get_outputs()
 
     def _request_relink(self):
@@ -1341,6 +1399,8 @@ class Plugin:
     async def set_surround_enabled(self, enabled: bool) -> bool:
         """Switches surround on/off and only returns once all apps are actually on the new output."""
         decky.logger.info("Virtual surround %s", "enabled" if enabled else "disabled")
+        # The switch belongs to the output that is connected now (e.g. headphones plugged in a moment ago).
+        await self._refresh_output()
         self._set_port_value("surround", bool(enabled))
         self._applied_mode = None
         # Right after installing/updating the plugin the surround service is still starting; the routing
@@ -1445,6 +1505,11 @@ class Plugin:
         managed |= self._sink_identifiers(
             next((sink for sink in sinks if self._object_id_from_sink(sink) == output_id), None))
         managed |= self._sink_identifiers(await self._output_target(sinks))
+        # Outputs the sound went to recently: games that opened one of them by name are switched along.
+        recent = set(getattr(self, "_recent_outputs", []))
+        for sink in sinks:
+            if sink.get("name") in recent:
+                managed |= self._sink_identifiers(sink)
         default_name = await self.get_default_sink_name()
         managed |= self._sink_identifiers(next((sink for sink in sinks if sink.get("name") == default_name), None))
         return managed
@@ -1524,91 +1589,66 @@ class Plugin:
         if default_sink_id is None or default_sink_index is None:
             decky.logger.warning("Unable to determine fallback default sink; leaving default unchanged.")
 
-        # Newly connected headphones become the output right away (their port's switches apply).
-        outputs = await self._outputs(sinks)
-        keys = {self._port_key(o): o for o in outputs}
-        known = getattr(self, "_known_ports", None)
-        if known is not None:
-            plugged = [o for k, o in keys.items() if k not in known and self._port_kind(o) == "headphones"]
-            if plugged:
-                decky.logger.info("Headphones connected: %s", self._port_key(plugged[0]))
-                settings.setSetting("output_device", self._port_key(plugged[0]))
-        self._known_ports = set(keys)
-
-        # While everything is off, the output that is playing right now is the output for surround/EQ.
-        if await self._routing_mode() == "off":
-            playing = await self.get_default_sink_name()
-            playing_sink = next((o for o in outputs if o.get("name") == playing), None)
-            if playing_sink is not None and settings.getSetting("output_device", None) != self._port_key(playing_sink):
-                decky.logger.info("Output for surround/EQ follows the current output: %s", self._port_key(playing_sink))
-                settings.setSetting("output_device", self._port_key(playing_sink))
-
-        # The real device behind surround/EQ: the output chosen in the plugin, or the first one.
-        output = await self._output_target(sinks)
-        self._select_output(output)
-
+        output = await self._update_output(sinks)
         virtual_names = await self._virtual_sink_names()
         current_default = await self.get_default_sink_name()
         mode = await self._routing_mode()
         applied_mode = getattr(self, "_applied_mode", None)
-        # Another output was chosen in Steam while surround/EQ was on: Steam wins. The plugin follows it,
-        # and that output's port decides whether surround/EQ are on there.
-        if (mode != "off" and applied_mode == mode and current_default
-                and current_default != getattr(self, "_applied_default", None)
-                and current_default not in virtual_names):
-            chosen = next((o for o in outputs if o.get("name") == current_default), None)
-            decky.logger.info("Output '%s' was chosen outside the plugin; following it", current_default)
-            settings.setSetting("output_device", self._port_key(chosen) or current_default)
-            output = await self._output_target(sinks)
-            self._select_output(output)
-            mode = await self._routing_mode()
-            self._applied_mode = None
-            self._applied_default = current_default
 
         eq_name = await get_headphone_eq_sink_name()
         eq_sink = next((sink for sink in sinks if sink.get("name") == eq_name), None)
-        real_default = next((sink for sink in sinks if sink.get("name") == current_default
-                             and current_default not in virtual_names), None)
         if mode == "surround":
             target_object_id, target_index, target_label = (
                 virtual_surround_device_object_id, virtual_surround_target_index, "DeckSurroundRooms")
         elif mode == "eq":
             target_object_id, target_index, target_label = (
                 self._object_id_from_sink(eq_sink), self._sink_index_from_entry(eq_sink), "Headphone EQ")
-        elif real_default is not None:
-            # Off: keep whatever real output is the default (the user's choice).
-            target_object_id, target_index, target_label = (
-                self._object_id_from_sink(real_default), self._sink_index_from_entry(real_default), current_default)
         elif output is not None:
-            # Switched off (the default is still a virtual sink): continue on the headphones that were chosen
-            # as output, not on whatever device has the highest priority.
+            # Off: play directly to the chosen output (headphones stay headphones, even with surround off).
             target_object_id, target_index, target_label = (
                 self._object_id_from_sink(output), self._sink_index_from_entry(output), output.get("name"))
         else:
             target_object_id, target_index, target_label = default_sink_id, default_sink_index, "the output device"
-        # Only change the default when the mode changes, or (when off) if it is stuck on a virtual sink.
         target_name = next((sink.get("name") for sink in sinks if self._object_id_from_sink(sink) == target_object_id), None)
-        stuck_on_virtual = mode == "off" and (current_default in virtual_names or not current_default)
-        if (mode != applied_mode or stuck_on_virtual) and target_object_id is not None:
+        # The default sink always follows the chosen output and its mode. A choice made outside the plugin
+        # was already taken over by _update_output, so this never fights Steam.
+        # Real outputs the sound went to recently (default or chosen output). Games that opened one of them
+        # by name (Proton) go along when the output changes; outputs a game picked itself are left alone.
+        recent = [n for n in getattr(self, "_recent_outputs", []) if n]
+        for name in (current_default, output.get("name") if output else None):
+            if name and name not in virtual_names:
+                recent = [name] + [n for n in recent if n != name]
+        self._recent_outputs = recent[:3]
+        if target_object_id is not None and target_name:
             if current_default != target_name:
+                decky.logger.info("Default output: %s -> %s (mode %s)", current_default, target_name, mode)
                 await self.set_default_sink(target_object_id)
             self._applied_mode = mode
-            self._applied_default = target_name if mode == "off" else target_name
-        elif target_object_id is None:
+            self._applied_default = target_name
+        else:
             decky.logger.warning("Sink for mode '%s' not resolved; cannot update default sink.", mode)
+        recent_sinks = [sink for sink in sinks if sink.get("name") in self._recent_outputs]
+        recent_indices = {self._sink_index_from_entry(sink) for sink in recent_sinks}
+        recent_ids = set().union(*(self._sink_identifiers(sink) for sink in recent_sinks)) if recent_sinks else set()
 
         target_indices, virtual_indices = await self._target_indices(sinks, mode)
         managed_targets = await self._managed_targets(sinks, filter_name, device_name)
         for sink_input in sink_inputs:
             if self._is_internal_stream(sink_input):
                 continue
+            current_sink_index = self._parse_int(sink_input.get('sink'), -1)
+            # Apps still on a previous real output (games open it by name) go along to the current one.
+            leaving_old = (current_sink_index in recent_indices and current_sink_index != target_index
+                           and str(self._sink_input_properties(sink_input).get("node.dont-reconnect", "")).lower() != "true"
+                           and self._sink_input_target_object(sink_input).strip() in recent_ids | {""})
             # Apps that picked another output device themselves are left alone.
-            if self._is_pinned_elsewhere(sink_input, managed_targets):
+            if not leaving_old and self._is_pinned_elsewhere(sink_input, managed_targets):
                 continue
             app_name = self._sink_input_app_name(sink_input) or f"sink input {sink_input.get('index')}"
-            current_sink_index = self._parse_int(sink_input.get('sink'), -1)
             if mode == "off":
-                if current_sink_index not in virtual_indices or target_index is None:
+                if target_index is None or current_sink_index == target_index:
+                    continue
+                if current_sink_index not in virtual_indices and not leaving_old:
                     continue
             elif target_index is None or current_sink_index in target_indices:
                 continue
@@ -1882,6 +1922,7 @@ class Plugin:
 
     async def add_headphone_profile(self, profile_id: str) -> dict:
         """Downloads an AutoEq profile, stores it offline, selects it and turns the EQ on."""
+        await self._refresh_output()
         mode_before = await self._routing_mode()
         entry = next((e for e in await self._autoeq_index() if e["path"] == profile_id), None)
         if entry is None:
@@ -1926,6 +1967,7 @@ class Plugin:
         "<headphones> ParametricEQ.txt" files of the AutoEq repository, or an "Equalizer APO" /
         parametric export from autoeq.app (Preamp line plus LSC/PK/HSC filter lines).
         """
+        await self._refresh_output()
         mode_before = await self._routing_mode()
         try:
             if not os.path.isfile(path) or os.path.getsize(path) > 64 * 1024:
@@ -1973,6 +2015,7 @@ class Plugin:
         return await self.get_eq_state()
 
     async def set_eq_enabled(self, enabled: bool) -> dict:
+        await self._refresh_output()
         mode_before = await self._routing_mode()
         self._set_port_value("eq", bool(enabled))
         await self._eq_changed(mode_before)
