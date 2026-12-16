@@ -1,10 +1,10 @@
-# DeckSurroundRooms
+# Decky Headphone Surround
 
 **Virtual 7.1 surround for headphones on SteamOS devices (Steam Deck, Legion Go S, Steam Machine …), with real room simulation and headphone correction.**
 
-DeckSurroundRooms is a [Decky](https://github.com/SteamDeckHomebrew/decky-loader) plugin. It adds a virtual 7.1 audio device that games and apps play into, and renders it binaurally for your headphones, as if you were sitting in front of a real speaker setup in a studio or listening room.
+Decky Headphone Surround (formerly *DeckSurroundRooms*) is a [Decky](https://github.com/SteamDeckHomebrew/decky-loader) plugin. It adds a virtual 7.1 audio device that games and apps play into, and renders it binaurally for your headphones, as if you were sitting in front of a real speaker setup in a studio or listening room.
 
-DeckSurroundRooms is a fork of [Virtual Surround Sound](https://github.com/DeckSettings/decky-virtual-surround-sound) by Josh.5 (see [Credits](#credits)).
+Decky Headphone Surround is a fork of [Virtual Surround Sound](https://github.com/DeckSettings/decky-virtual-surround-sound) by Josh.5 (see [Credits](#credits)).
 
 > **No sound after switching?** Change the volume briefly (up or down). The sound comes back immediately.
 
@@ -20,21 +20,21 @@ DeckSurroundRooms is a fork of [Virtual Surround Sound](https://github.com/DeckS
 
 ## Installation
 
-DeckSurroundRooms is not in the Decky Plugin Store. Install it from the [latest release](https://github.com/lumen-tools/Deck-Surround-Rooms/releases/latest):
+Decky Headphone Surround is not in the Decky Plugin Store. Install it from the [latest release](https://github.com/lumen-tools/Decky-Headphone-Surround/releases/latest):
 
-1. **Uninstall older versions first.** This applies to *Virtual Surround + Rooms* (the previous name of this plugin) and to the original *Virtual Surround Sound* plugin. They all use the same audio service and would get in each other's way. Settings from *Virtual Surround + Rooms* are taken over automatically.
+1. **Uninstall older versions first.** This applies to *Virtual Surround + Rooms* (an earlier name of this plugin) and to the original *Virtual Surround Sound* plugin. They all use the same audio service and would get in each other's way. Settings from *Virtual Surround + Rooms* are taken over automatically.
 2. In Decky, open **Settings → General** and turn on **Developer mode**.
 3. Open **Settings → Developer**, choose **Install Plugin from URL** and enter:
    ```
-   https://github.com/lumen-tools/Deck-Surround-Rooms/releases/latest/download/deck-surround-rooms.zip
+   https://github.com/lumen-tools/Decky-Headphone-Surround/releases/latest/download/decky-headphone-surround.zip
    ```
    Alternatively, download the ZIP from the latest release and use **Install Plugin from ZIP File**.
 
-**Updating:** Repeat step 3. Your settings are kept.
+**Updating:** Repeat step 3. Your settings are kept, also when updating from *DeckSurroundRooms* (the name up to 2.4.1): it is the same plugin under a new name, so do not uninstall it first. Restart the device once after updating from DeckSurroundRooms.
 
 ## Usage
 
-Open the Quick Access Menu (**…** button) and select DeckSurroundRooms.
+Open the Quick Access Menu (**…** button) and select Decky Headphone Surround.
 
 | Control | What it does |
 | --- | --- |
@@ -95,13 +95,13 @@ No profiles are bundled. Searching needs an internet connection once; the chosen
 
 ## How it works
 
-SteamOS uses PipeWire for audio and WirePlumber as its session manager. DeckSurroundRooms installs a user-level systemd service that runs `service.sh`. The script loads three PipeWire nodes at runtime, without restarting PipeWire or WirePlumber (which tends to upset Steam):
+SteamOS uses PipeWire for audio and WirePlumber as its session manager. Decky Headphone Surround installs a user-level systemd service that runs `service.sh`. The script loads three PipeWire nodes at runtime, without restarting PipeWire or WirePlumber (which tends to upset Steam):
 
-1. **DeckSurroundRooms** – a 7.1 device that games and apps play into. When surround is on, it becomes the default output and running apps are moved onto it.
+1. **Headphone Surround** – a 7.1 device that games and apps play into. When surround is on, it becomes the default output and running apps are moved onto it.
 2. **Room filter** – a `module-filter-chain` that convolves each of the 7 speaker channels with the room's impulse responses for both ears, feeds the low-pass-filtered LFE channel directly to both ears and then applies the headphone EQ and a limiter (see [Clipping protection](#clipping-protection)).
 3. **Headphone EQ** – a stereo sink with only the headphone EQ, used when surround is off and the EQ is on.
 
-The selected room is normalised (equal loudness for every speaker, symmetric left and right) and written to `~/.config/pipewire/hrir.wav`, so switching rooms does not change the volume. The volume of the DeckSurroundRooms device is mirrored onto the real output device, so the Steam volume slider keeps working and the volume is not applied twice.
+The selected room is normalised (equal loudness for every speaker, symmetric left and right) and written to `~/.config/pipewire/hrir.wav`, so switching rooms does not change the volume. The volume of the Headphone Surround device is mirrored onto the real output device, so the Steam volume slider keeps working and the volume is not applied twice.
 
 ## Clipping protection
 
@@ -111,7 +111,7 @@ The limiter is bundled in `defaults/ladspa` together with its source and licence
 
 ## Credits
 
-DeckSurroundRooms is a fork of [Virtual Surround Sound](https://github.com/DeckSettings/decky-virtual-surround-sound) by Josh.5 and was previously called *Virtual Surround + Rooms*. Compared to the original, it:
+Decky Headphone Surround is a fork of [Virtual Surround Sound](https://github.com/DeckSettings/decky-virtual-surround-sound) by Josh.5 and was previously called *Virtual Surround + Rooms* and *DeckSurroundRooms*. Internally (plugin folder, settings, audio device IDs, service) it still uses the old technical names, so every update keeps your settings. Compared to the original, it:
 
 - uses freely licensed measurements of real rooms instead of presets derived from commercial products with unclear licensing,
 - normalises every speaker to the same loudness, keeps left and right symmetric and keeps the volume constant when switching presets,

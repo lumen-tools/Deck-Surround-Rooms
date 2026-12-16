@@ -23,15 +23,15 @@ const currentProfileListener = () => {
 }
 
 export default definePlugin(() => {
-  console.log('[deck-surround-rooms:index] Plugin initializing.')
+  console.log('[decky-headphone-surround:index] Plugin initializing.')
 
   const unregisterCurrentProfileListener = currentProfileListener()
 
   return {
     // The name shown in various decky menus
-    name: 'DeckSurroundRooms',
+    name: 'Decky Headphone Surround',
     // The element displayed at the top of your plugin's menu
-    titleView: <div>DeckSurroundRooms</div>,
+    titleView: <div>Decky Headphone Surround</div>,
     // Preserve the plugin's state while the QAM is closed
     alwaysRender: true,
     // The content of your plugin's menu
@@ -40,7 +40,7 @@ export default definePlugin(() => {
     icon: <MdSurroundSound />,
     // The function triggered when your plugin unloads
     onDismount() {
-      console.log('[deck-surround-rooms:index] Unloading background profile listener.')
+      console.log('[decky-headphone-surround:index] Unloading background profile listener.')
       if (unregisterCurrentProfileListener) unregisterCurrentProfileListener()
     },
   }

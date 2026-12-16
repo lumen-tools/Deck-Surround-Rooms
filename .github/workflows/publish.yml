@@ -40,13 +40,17 @@ jobs:
           fi
 
       # --
-      - name: Check Version Tag Already Exists
-        uses: mukunku/tag-exists-action@bdad1eaa119ce71b150b952c97351c75025c06a9 #v1.6.0
+      - name: Check whether the release already exists
         id: check_version_tag_exists
-        with:
-          tag: ${{ steps.prepare.outputs.plugin_version }}
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Also finds drafts (they have no tag yet). To build a draft again, delete it first.
+          if gh release view "${{ steps.prepare.outputs.plugin_version }}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+          fi
 
       # --
       - name: Install pnpm
@@ -98,16 +102,16 @@ jobs:
           path: out/*/
 
       # --
-      - name: Generate Tagged Release
-        uses: ncipollo/release-action@440c8c1cb0ed28b9f43e4d1d670870f059653174 #v1.16.0
-        if: steps.check_version_tag_exists.outputs.exists == 'false'
-        with:
-          name: "Version ${{ steps.prepare.outputs.plugin_version }}"
-          bodyFile: release-body.md
-          token: ${{ secrets.GITHUB_TOKEN }}
-          artifacts: "./out/*.zip"
-          generateReleaseNotes: true
-          allowUpdates: false
-          skipIfReleaseExists: true
-          tag: ${{ steps.prepare.outputs.plugin_version }}
-          commit: master
+      - name: Create the draft release
+        # Always a draft: only the owner sees it until it is published after testing (Edit -> Publish release).
+        if: steps.check_version_tag_exists.outputs.exists == 'false' && github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${{ steps.prepare.outputs.plugin_version }}"
+          # The folder inside stays "deck-surround-rooms" (the plugin's technical name, keeps settings on update).
+          # The ZIP is attached under the new name and, for old install links, under the old one.
+          cp "out/${{ steps.prepare.outputs.plugin_name }}.zip" out/decky-headphone-surround.zip
+          gh release create "$VERSION" out/decky-headphone-surround.zip "out/${{ steps.prepare.outputs.plugin_name }}.zip" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+            --title "Version $VERSION" --notes-file release-body.md

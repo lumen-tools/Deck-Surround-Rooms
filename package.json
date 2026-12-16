@@ -1,6 +1,6 @@
 {
   "name": "deck-surround-rooms",
-  "version": "2.4.1",
+  "version": "2.5.0",
   "description": "Virtual 7.1 surround for headphones on SteamOS devices, with real room simulation and AutoEq headphone correction.",
   "type": "module",
   "engines": {
@@ -13,7 +13,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lumen-tools/Deck-Surround-Rooms.git"
+    "url": "git+https://github.com/lumen-tools/Decky-Headphone-Surround.git"
   },
   "keywords": [
     "audio",
@@ -29,9 +29,9 @@
   "author": "lumen-tools (based on the original by Josh.5 <jsunnex@gmail.com>)",
   "license": "BSD-3-Clause",
   "bugs": {
-    "url": "https://github.com/lumen-tools/Deck-Surround-Rooms/issues"
+    "url": "https://github.com/lumen-tools/Decky-Headphone-Surround/issues"
   },
-  "homepage": "https://github.com/lumen-tools/Deck-Surround-Rooms#readme",
+  "homepage": "https://github.com/lumen-tools/Decky-Headphone-Surround#readme",
   "devDependencies": {
     "@decky/rollup": "^1.0.2",
     "@decky/ui": "^4.11.1",

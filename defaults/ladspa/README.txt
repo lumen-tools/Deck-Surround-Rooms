@@ -6,7 +6,7 @@ fastLookaheadLimiter) from the swh LADSPA plugins by Steve Harris:
 https://github.com/swh/ladspa (commit 0f54d2430febb4d5f02d13132dd91d7345e080b5).
 
 It is licensed under the GNU General Public License, version 2 (see LICENSE-GPL-2.0.txt) and is
-unmodified. DeckSurroundRooms loads it into the PipeWire filter chain as a separate plugin; the
+unmodified. Decky Headphone Surround loads it into the PipeWire filter chain as a separate plugin; the
 BSD-3-Clause licence of the plugin code does not apply to this file.
 
 The complete source is in src/:

@@ -7,12 +7,12 @@ import AudioControlsView from './views/AudioControlsView'
 const QuickAccessMenuRouter: React.FC = () => {
   const [currentPage, setCurrentPage] = useState<PluginPage>('audio_controls')
   const changePage = (page: PluginPage) => {
-    console.log(`[deck-surround-rooms:QuickAccessMenuRouter] Changing page to: ${page}`)
+    console.log(`[decky-headphone-surround:QuickAccessMenuRouter] Changing page to: ${page}`)
     setCurrentPage(page)
   }
 
   useEffect(() => {
-    console.log(`[deck-surround-rooms:QuickAccessMenuRouter] Current page changed to: ${currentPage}`)
+    console.log(`[decky-headphone-surround:QuickAccessMenuRouter] Current page changed to: ${currentPage}`)
   }, [currentPage])
 
   return (

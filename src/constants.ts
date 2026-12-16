@@ -3,7 +3,7 @@ import { Router } from '@decky/ui'
 import { call } from '@decky/api'
 
 // Links shown in the settings page
-export const FORK_REPO_URL = 'https://github.com/lumen-tools/Deck-Surround-Rooms'
+export const FORK_REPO_URL = 'https://github.com/lumen-tools/Decky-Headphone-Surround'
 export const ORIGINAL_REPO_URL = 'https://github.com/DeckSettings/decky-virtual-surround-sound'
 
 export const restartSteamClient = (): void => {
@@ -96,6 +96,7 @@ export const generateUniqueId = (): string => {
 
 const pluginSettingsKey = __PLUGIN_NAME__
 // Keys used before the plugin was renamed to DeckSurroundRooms. Their settings are taken over once.
+// The key itself (package name "deck-surround-rooms") stayed when it became Decky Headphone Surround (2.5.0).
 const legacyPluginSettingsKeys = ['decky-virtual-surround-rooms']
 
 const migrateLegacyPluginConfig = (): void => {
@@ -110,7 +111,7 @@ const migrateLegacyPluginConfig = (): void => {
       }
     }
   } catch (error) {
-    console.error('[deck-surround-rooms:constants] Failed to migrate legacy plugin config:', error)
+    console.error('[decky-headphone-surround:constants] Failed to migrate legacy plugin config:', error)
   }
 }
 
@@ -142,7 +143,7 @@ export const getPluginConfig = (): PluginConfig => {
         window.localStorage.setItem(pluginSettingsKey, JSON.stringify(config))
       }
     } catch (error) {
-      console.error('[deck-surround-rooms:constants] Failed to parse plugin config:', error)
+      console.error('[decky-headphone-surround:constants] Failed to parse plugin config:', error)
     }
   }
   // If the installation ID is not present, generate one and save it.
@@ -158,7 +159,7 @@ export const clearPluginConfig = (): void => {
   try {
     window.localStorage.removeItem(pluginSettingsKey)
   } catch (error) {
-    console.error('[deck-surround-rooms:constants] Failed to clear plugin config:', error)
+    console.error('[decky-headphone-surround:constants] Failed to clear plugin config:', error)
   }
 }
 
@@ -169,7 +170,7 @@ export const setPluginConfig = (updates: Partial<PluginConfig>): void => {
   try {
     window.localStorage.setItem(pluginSettingsKey, JSON.stringify(newConfig))
   } catch (error) {
-    console.error('[deck-surround-rooms:constants] Failed to save plugin config:', error)
+    console.error('[decky-headphone-surround:constants] Failed to save plugin config:', error)
   }
 }
 
@@ -188,7 +189,7 @@ export const removeAllGameProfiles = (): void => {
   try {
     window.localStorage.setItem(pluginSettingsKey, JSON.stringify(config))
   } catch (error) {
-    console.error('[deck-surround-rooms:constants] Failed to remove game profiles:', error)
+    console.error('[decky-headphone-surround:constants] Failed to remove game profiles:', error)
   }
 }
 
