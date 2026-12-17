@@ -1,18 +1,5 @@
-import {
-  ButtonItem,
-  ConfirmModal,
-  DialogButton,
-  Dropdown,
-  Field,
-  Focusable,
-  PanelSection,
-  PanelSectionRow,
-  Router,
-  SliderField,
-  Spinner,
-  ToggleField,
-  showModal,
-} from '@decky/ui'
+import { ConfirmModal, Field, Focusable, PanelSection, PanelSectionRow, Router, SliderField, Spinner, ToggleField, showModal } from '@decky/ui'
+import { ButtonItem, DialogButton, Dropdown } from '../../menufocus'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MdSettings } from 'react-icons/md'
 import { call } from '@decky/api'
@@ -47,11 +34,11 @@ const AudioControlsView: React.FC<AudioControlsViewProps> = ({ onChangePage }) =
   )
   const [surroundEnabled, setSurroundEnabled] = useState<boolean | null>(null)
   const [hrirFiles, setHrirFiles] = useState<HrirFile[]>([])
-  const [isApplyingHrir, setIsApplyingHrir] = useState<boolean>(false)
   const [isSwitching, setIsSwitching] = useState<boolean>(false)
   // False only while there is no output at all. Every output can use surround (per port, 2.4.0).
   const [outputAvailable, setOutputAvailable] = useState<boolean>(true)
   const isSwitchingRef = useRef<boolean>(false)
+  const applyingHrirRef = useRef<boolean>(false)
   // The view stays mounted (alwaysRender), so it has to notice when another game starts or the game ends.
   const shownAppRef = useRef<string | null | undefined>(undefined)
 
@@ -81,9 +68,17 @@ const AudioControlsView: React.FC<AudioControlsViewProps> = ({ onChangePage }) =
     }
   }
 
-  // The switch shows the new position right away, but stays locked with a spinner until the backend
-  // has changed the default output and moved the running apps (that takes a few seconds).
+  // The switch shows the new position right away, with a spinner until the backend has changed the
+  // default output and moved the running apps (that takes a few seconds).
+  // // Nothing is disabled or drawn anew because of its own press: a control that is disabled or replaced
+  // loses the focus, and Steam then gives the press to another control. A press while it works does nothing.
+  // A press during the switch sets the switch back to the position that is being applied.
   const toggleSurround = async (enabled: boolean) => {
+    if (isSwitchingRef.current) {
+      setSurroundEnabled(enabled)
+      setTimeout(() => setSurroundEnabled(!enabled), 0)
+      return
+    }
     isSwitchingRef.current = true
     setIsSwitching(true)
     setSurroundEnabled(enabled)
@@ -99,12 +94,13 @@ const AudioControlsView: React.FC<AudioControlsViewProps> = ({ onChangePage }) =
   }
 
   const selectHrir = async (path: string) => {
-    setIsApplyingHrir(true)
+    if (applyingHrirRef.current) return
+    applyingHrirRef.current = true
     setHrirFiles((files) => files.map((file) => ({ ...file, active: file.path === path })))
     try {
       await call<[path: string], boolean>('set_hrir_file', path)
     } finally {
-      setIsApplyingHrir(false)
+      applyingHrirRef.current = false
       await loadHrirFiles()
     }
   }
@@ -299,7 +295,7 @@ const AudioControlsView: React.FC<AudioControlsViewProps> = ({ onChangePage }) =
               </>
             }
             checked={!!surroundEnabled}
-            disabled={surroundEnabled === null || isSwitching || !outputAvailable}
+            disabled={surroundEnabled === null || !outputAvailable}
             onChange={(enabled) => toggleSurround(enabled)}
           />
         </PanelSectionRow>
@@ -309,7 +305,7 @@ const AudioControlsView: React.FC<AudioControlsViewProps> = ({ onChangePage }) =
               rgOptions={hrirFiles.map((file) => ({ label: file.label, data: file.path }))}
               selectedOption={activeHrir?.path}
               strDefaultLabel="Select room"
-              disabled={isApplyingHrir || hrirFiles.length === 0}
+              disabled={hrirFiles.length === 0}
               onChange={(option) => selectHrir(option.data)}
             />
           </Field>

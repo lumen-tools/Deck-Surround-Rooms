@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Dropdown, Field, PanelSectionRow } from '@decky/ui'
+import { Field, PanelSectionRow } from '@decky/ui'
+import { Dropdown } from '../menufocus'
 import { call } from '@decky/api'
 
 interface Outputs {

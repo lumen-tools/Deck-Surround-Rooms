@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react'
-import { ButtonItem, Dropdown, Field, PanelSection, PanelSectionRow, showModal, ToggleField } from '@decky/ui'
+import React, { useEffect, useRef, useState } from 'react'
+import { Field, PanelSection, PanelSectionRow, showModal, ToggleField } from '@decky/ui'
+import { ButtonItem, Dropdown } from '../menufocus'
 import { call, openFilePicker, toaster } from '@decky/api'
 import { EqState } from '../interfaces'
 import HeadphoneSearchModal from './HeadphoneSearchModal'
@@ -11,10 +12,17 @@ const IMPORT_OPTION = '__import_file__'
 /** Headphone EQ section of the main page: on/off switch and the saved headphones. */
 const HeadphoneEq: React.FC = () => {
   const [state, setState] = useState<EqState | null>(null)
-  const [busy, setBusy] = useState(false)
-  // Bumped after the 'Add headphones…' / 'Import file…' entries, so the dropdown shows the active
-  // headphones again instead of the action entry (also when the action is cancelled).
-  const [dropdownKey, setDropdownKey] = useState(0)
+  // Nothing is disabled or drawn anew because of its own press: a control that is disabled or replaced
+  // loses the focus, and Steam then gives the press to another control. A press while it works does nothing.
+  const busy = useRef(false)
+  // After the 'Add headphones…' / 'Import file…' entries the dropdown shows the active headphones
+  // again: for a moment it is given the chosen entry, then the active headphones, and Steam's
+  // dropdown follows that change (it is not drawn anew, which would take the focus away).
+  const [shownOption, setShownOption] = useState<string | null>(null)
+  const showActiveAgain = (chosen: string) => {
+    setShownOption(chosen)
+    setTimeout(() => setShownOption(null), 0)
+  }
 
   useEffect(() => {
     // Polled: the EQ pauses by itself when no headphones are connected, or when another output is chosen in Steam.
@@ -32,12 +40,13 @@ const HeadphoneEq: React.FC = () => {
 
   // Offline alternative to the search: import an AutoEq "<headphones> ParametricEQ.txt" file.
   const importFile = async () => {
+    if (busy.current) return
+    busy.current = true
     try {
       const startPath = await call<[], string>('get_eq_import_start_path')
       // 0 = FileSelectionType.FILE
       const picked = await openFilePicker(0, startPath, true, true)
       if (!picked?.realpath) return
-      setBusy(true)
       const result = await call<[string], { ok: boolean; state?: EqState; error?: string; warning?: string }>(
         'import_headphone_profile',
         picked.realpath,
@@ -52,18 +61,19 @@ const HeadphoneEq: React.FC = () => {
       // The picker throws when it is closed without choosing a file.
       console.log('[decky-headphone-surround:HeadphoneEq] Import cancelled or failed:', error)
     } finally {
-      setBusy(false)
+      busy.current = false
     }
   }
 
   const run = async (fn: () => Promise<EqState>) => {
-    setBusy(true)
+    if (busy.current) return
+    busy.current = true
     try {
       setState(await fn())
     } catch (error) {
       console.error('[decky-headphone-surround:HeadphoneEq] Error:', error)
     } finally {
-      setBusy(false)
+      busy.current = false
     }
   }
 
@@ -78,29 +88,35 @@ const HeadphoneEq: React.FC = () => {
             <ToggleField
               label="AutoEq"
               checked={state.enabled}
-              disabled={busy || state.available === false}
-              onChange={(enabled) => run(() => call<[boolean], EqState>('set_eq_enabled', enabled))}
+              disabled={state.available === false}
+              onChange={(enabled) => {
+                if (busy.current) {
+                  // not taken while the EQ changes: the switch goes back (a change of its state, which Steam's switch follows)
+                  setState((s) => (s ? { ...s, enabled } : s))
+                  setTimeout(() => setState((s) => (s ? { ...s, enabled: !enabled } : s)), 0)
+                  return
+                }
+                run(() => call<[boolean], EqState>('set_eq_enabled', enabled))
+              }}
             />
           </PanelSectionRow>
           <PanelSectionRow>
             <Field label="Headphones" childrenLayout="below" childrenContainerWidth="max" bottomSeparator="none">
               <Dropdown
-                key={dropdownKey}
                 rgOptions={[
                   ...state.profiles.map((profile) => ({ label: profile.label, data: profile.id })),
                   { label: 'Add headphones…', data: ADD_OPTION },
                   { label: 'Import file…', data: IMPORT_OPTION },
                 ]}
-                selectedOption={state.active}
-                disabled={busy}
+                selectedOption={shownOption ?? state.active}
                 onChange={(option) => {
                   if (option.data === ADD_OPTION) {
-                    setDropdownKey((k) => k + 1)
+                    showActiveAgain(option.data)
                     openSearch()
                     return
                   }
                   if (option.data === IMPORT_OPTION) {
-                    setDropdownKey((k) => k + 1)
+                    showActiveAgain(option.data)
                     importFile()
                     return
                   }
@@ -123,7 +139,7 @@ const HeadphoneEq: React.FC = () => {
             </ButtonItem>
           </PanelSectionRow>
           <PanelSectionRow>
-            <ButtonItem layout="below" disabled={busy} onClick={importFile}>
+            <ButtonItem layout="below" onClick={importFile}>
               Import file
             </ButtonItem>
           </PanelSectionRow>

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { DialogButton, Focusable, ModalRoot, Spinner, TextField } from '@decky/ui'
+import { Focusable, ModalRoot, Spinner, TextField } from '@decky/ui'
+import { DialogButton } from '../menufocus'
 import { call } from '@decky/api'
 import { EqState, HeadphoneSearchResult } from '../interfaces'
 
@@ -47,7 +48,10 @@ const HeadphoneSearchModal: React.FC<HeadphoneSearchModalProps> = ({ closeModal,
     return () => clearTimeout(timer)
   }, [query])
 
+  // The buttons are not disabled while one is added: a disabled button loses the focus, and Steam
+  // then gives the press to another one (another pair of headphones). A press meanwhile does nothing.
   const add = async (result: HeadphoneSearchResult) => {
+    if (adding !== null) return
     setAdding(result.id)
     setError(null)
     try {
@@ -85,7 +89,6 @@ const HeadphoneSearchModal: React.FC<HeadphoneSearchModalProps> = ({ closeModal,
         {results.map((result) => (
           <DialogButton
             key={result.id}
-            disabled={adding !== null}
             onClick={() => add(result)}
             style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', textAlign: 'left', padding: '8px 12px' }}
           >

@@ -1,13 +1,5 @@
-import {
-  ButtonItem,
-  ConfirmModal,
-  DialogButton,
-  Focusable,
-  Navigation,
-  PanelSection,
-  PanelSectionRow,
-  showModal,
-} from '@decky/ui'
+import { ConfirmModal, Focusable, Navigation, PanelSection, PanelSectionRow, showModal } from '@decky/ui'
+import { ButtonItem, DialogButton } from '../../menufocus'
 import { CSSProperties, useState } from 'react'
 import { MdArrowBack } from 'react-icons/md'
 import { SiGithub } from 'react-icons/si'
@@ -80,7 +72,10 @@ const PluginConfigView: React.FC<PluginConfigViewProps> = ({ onGoBack }) => {
     await call<[], boolean>('stop_sound_test')
   }
 
+  // The button is not disabled while it resets: a disabled button loses the focus, and Steam then
+  // gives the press to another control. A press meanwhile does nothing.
   const resetPlugin = async () => {
+    if (isResetting) return
     setIsResetting(true)
     setMessage(null)
     setRunningTest(null)
@@ -169,7 +164,7 @@ const PluginConfigView: React.FC<PluginConfigViewProps> = ({ onGoBack }) => {
 
       <PanelSection title="Reset">
         <PanelSectionRow>
-          <ButtonItem layout="below" disabled={isResetting} onClick={() => confirmResetPlugin()}>
+          <ButtonItem layout="below" onClick={() => !isResetting && confirmResetPlugin()}>
             {isResetting ? 'Resetting…' : 'Reset plugin'}
           </ButtonItem>
         </PanelSectionRow>

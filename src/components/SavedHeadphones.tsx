@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { DialogButton, Field, PanelSection, PanelSectionRow } from '@decky/ui'
+import { Field, PanelSection, PanelSectionRow } from '@decky/ui'
+import { DialogButton } from '../menufocus'
 import { call } from '@decky/api'
 import { EqState } from '../interfaces'
 
